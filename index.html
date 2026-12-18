@@ -35,6 +35,10 @@
   /* in play: one line in the corner */
   #help { position: fixed; left: 12px; top: 12px; background: rgba(16,22,26,.7); color: var(--ink); padding: 4px 10px; border-radius: 8px; font-size: 12px; }
   #help .k { display: inline-block; padding: 0 4px; border-radius: 4px; background: var(--key); font-family: monospace; }
+  /* in play: what to press next (ui/hints.js) */
+  #hints { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); max-width: min(92vw, 900px); background: rgba(16,22,26,.72); color: var(--ink); padding: 6px 14px; border-radius: 10px; font-size: 14px; line-height: 1.7; text-align: center; pointer-events: none; }
+  #hints div + div { font-size: 12px; opacity: .85; }
+  #hints .k { display: inline-block; min-width: 1.2em; padding: 0 5px; margin: 0 1px; border-radius: 4px; background: var(--key); border-bottom: 2px solid #11181b; font-family: monospace; color: var(--gold); }
   #status { position: fixed; left: 12px; bottom: 12px; color: #10161a; font: 12px monospace; background: rgba(255,255,255,.6); padding: 4px 8px; border-radius: 6px; }
 </style>
 </head>
@@ -57,7 +61,8 @@
     <section><details id="controls"><summary>Controls</summary><div id="helpBody">Loading…</div></details></section>
   </div>
 </div>
-<div id="help"><span class="k">Esc</span> menu &amp; controls</div>
+<div id="help"><span class="k">Esc</span> menu &amp; controls · <span class="k">/</span> hints</div>
+<div id="hints" style="display:none"></div>
 <div id="status"></div>
 <script type="module" src="/src/main.js"></script>
 </body>

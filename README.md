@@ -16,6 +16,8 @@ npm run test:e2e   # scripted headless browser runs (needs `npm run build` first
 
 The page opens on a start menu (`src/ui/start.js`): **Play on this computer** (mouse, keys or a gamepad), **Enter VR** (offered only when the browser can open a headset), co-op, the saved site, graphics quality and the controls. `Esc` brings it back while playing.
 
+On the desktop a hint bar at the bottom of the screen (`src/ui/hints.js`) says what to press next, for the keyboard and mouse or the gamepad, whichever was touched last: beside a machine, how to get in (`E`, or `X` on a pad); in the seat, how to start it, take the park brake off and drive, and the machine's own keys for the first 25 s in it; over a control, what clicking or dragging it does; carrying a hand tool, how to use and put it down; tipped over, how to stand it back up. `/` hides it. It is not shown in VR or over the menu, nor under automation unless the address has `?hints=1` (`tests/e2e/hints.mjs`).
+
 On a Quest, open the GitHub Pages URL in the Quest Browser and press *Enter VR*. For local iteration, WebXR needs HTTPS or localhost: with the headset on USB, `adb reverse tcp:5173 tcp:5173` and open `http://localhost:5173` in the headset.
 
 `.github/workflows/ci.yml` builds and tests every push and deploys `dist/` to GitHub Pages from the repository's default branch (Settings → Pages → Source: GitHub Actions).

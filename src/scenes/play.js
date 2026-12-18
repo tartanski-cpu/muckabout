@@ -26,6 +26,7 @@ import { ParkedMachines } from '../render/parked.js';
 import { Particles } from '../render/particles.js';
 import { Effects } from '../game/effects.js';
 import { PAINT_U } from '../vehicles/machine.js';
+import { Hints, hintLines, hintHTML, REF_S } from '../ui/hints.js';
 
 const _p = new THREE.Vector3(), _f = new THREE.Vector3(), _u = new THREE.Vector3(), _q = new THREE.Quaternion();
 
@@ -162,6 +163,7 @@ export async function setup(game, { kinds = Object.keys(DEFS) } = {}) {
     // stick click switches camera, X in / out, Y switches control group, d-pad ◀ ▶ previous / next vehicle, ▲ ▼ zoom,
     // Menu the menu, hold LB for the implement. The engine starts and the park brake comes off when you pull away.
     // seated, the right stick looks round (the chase camera orbits the machine); held with LB it works the implement instead
+    if (pad.r[0] || pad.r[1]) S.device = 'pad';
     const lb = b(4) > 0.5, now = performance.now();
     if (lb && !pad.lb) { pad.lbAt = now; pad.lbUsed = false; }
     if (player.machine && (pad.r[0] || pad.r[1])) {
@@ -169,7 +171,7 @@ export async function setup(game, { kinds = Object.keys(DEFS) } = {}) {
       else { S.look.yaw -= pad.r[0] * 0.045; S.look.pitch = clamp(S.look.pitch + pad.r[1] * 0.03, -1.3, 1.3); pad.r[0] = pad.r[1] = 0; }
     }
     const lbTap = !lb && pad.lb && !pad.lbUsed && now - pad.lbAt < 350; pad.lb = lb; // a short press with no looking is still throttle down
-    if (pad.fwd || pad.l[0] || pad.l[1] || g.buttons.some((x) => x.value > 0.5)) bus.start();
+    if (pad.fwd || pad.l[0] || pad.l[1] || pad.r[0] || pad.r[1] || g.buttons.some((x) => x.value > 0.5)) { bus.start(); S.device = 'pad'; }
     const m = player.machine, seat = (d) => { const i = (machines.indexOf(m) + d + machines.length) % machines.length; if (m) S.stand(); S.sit(machines[m ? i : 0]); };
     if (hit(2)) { if (m) S.stand(); else { let best = machines[0], bd = 1e9; for (const o of machines) { const d = Math.hypot(o.position.x - player.feet.x, o.position.z - player.feet.z); if (d < bd) { bd = d; best = o; } } S.sit(best); } } // X: in / out
     if (hit(15)) seat(1); if (hit(14)) seat(-1);                                                     // d-pad ◀ ▶: previous / next vehicle
@@ -320,6 +322,7 @@ export async function setup(game, { kinds = Object.keys(DEFS) } = {}) {
     // cab controls and their labels are many small draw calls: only draw them for machines within reach (handrails always: they are how you find the way in)
     if (game.frame % 20 === 0) { game.camera.getWorldPosition(_p); for (const m of machines) { const near = m.position.distanceToSquared(_p) < 64; for (const r of m.controlRoots) r.visible = near; for (const r of m.rails || []) r.root.visible = true; } }
     const f = player.machine ? player.machine.position : player.feet; game.focus.copy(f);
+    if (game.frame % 6 === 0) updateHints(fdt * 6);
   });
   // machines nobody is using are drawn baked into a few meshes each (render/parked.js): checked last thing before drawing, so a machine that has moved is never drawn stale
   const parked = game.parked = new ParkedMachines(scene, machines, () => (game.renderer.shadowMap.enabled ? 1 : 0));
@@ -328,20 +331,22 @@ export async function setup(game, { kinds = Object.keys(DEFS) } = {}) {
   // ---- PC: the mouse works the controls under it (xr/mouseHand.js); anywhere else, dragging looks round
   let drag = false;
   const el = game.renderer.domElement;
-  el.addEventListener('pointerdown', (e) => { bus.start(); if (!mouse.down(e)) drag = true; else el.setPointerCapture?.(e.pointerId); });
+  el.addEventListener('pointerdown', (e) => { bus.start(); S.device = 'kb'; if (!mouse.down(e)) drag = true; else el.setPointerCapture?.(e.pointerId); });
   addEventListener('pointerup', (e) => { drag = false; mouse.up(e); });
   el.addEventListener('contextmenu', (e) => e.preventDefault()); // the right button is the trigger while carrying a tool
   el.addEventListener('pointerleave', () => mouse.leave());
   el.addEventListener('wheel', (e) => { if (mouse.wheel(e)) e.preventDefault(); }, { passive: false });
-  addEventListener('pointermove', (e) => { mouse.move(e); if (drag) { S.look.yaw -= e.movementX * 0.004; S.look.pitch = clamp(S.look.pitch - e.movementY * 0.004, -1.3, 1.3); } });
+  addEventListener('pointermove', (e) => { if (e.movementX || e.movementY) S.device = 'kb'; mouse.move(e); if (drag) { S.look.yaw -= e.movementX * 0.004; S.look.pitch = clamp(S.look.pitch - e.movementY * 0.004, -1.3, 1.3); } });
   game.renderer.xr.addEventListener('sessionstart', () => { bus.start(); S.chase = false; if (game.camera.parent !== game.rig) game.rig.add(game.camera); player.enteredVR(); setTimeout(() => player.recentre(), 500); });
   game.renderer.xr.addEventListener('sessionend', () => { inter.releaseAll(input.hands); game.camera.position.set(0, 0, 0); game.camera.rotation.set(0, 0, 0); });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('keydown', (e) => {
-    if (e.repeat) return; keys.add(e.code); bus.start();
+    if (e.repeat) return; keys.add(e.code); bus.start(); S.device = 'kb';
     const m = player.machine, n = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].indexOf(e.code);
     if (n >= 0 && machines[n]) S.sit(machines[n]);
     else if (e.code === 'KeyQ') { if (m) S.stand(); }
+    else if (!m && e.code === 'KeyE') { const t = nearMachine(); if (t && !t.taken) { keys.delete('KeyE'); S.sit(t.m); } } // on foot: get in (E is the dozer's ripper once seated)
+    else if (e.code === 'Slash') hints.toggle();
     else if (e.code === 'KeyV') S.chase = !S.chase;
     else if (e.code === 'KeyF') game.hud.toggle();
     else if (e.code === 'KeyX') S.setStress(!S.stress);
@@ -380,17 +385,50 @@ export async function setup(game, { kinds = Object.keys(DEFS) } = {}) {
     }
     cam.rotation.set(S.look.pitch, S.look.yaw, 0, 'YXZ');
   }
+  // ---- contextual hints for desktop players (ui/hints.js)
+  const hints = S.hints = new Hints(game), seen = new Map(); // seconds spent in each machine, for the driving reference
+  let walked = 0, lastFeet = null;
+  hints.reset = () => { seen.clear(); walked = 0; lastFeet = null; };
+  S.device = pad.on ? 'pad' : 'kb';
+  /** The machine close enough to climb into: within REACH m of its body, nearest first. */
+  function nearMachine(REACH = 4.5) {
+    let best = null, bd = REACH;
+    for (const m of machines) for (const b of m.bodyList) {
+      const d = Math.hypot(b.obj.position.x - player.feet.x, b.obj.position.z - player.feet.z) - Math.max(b.def.size[0], b.def.size[2]) / 2;
+      if (d < bd) { bd = d; best = m; }
+    }
+    return best && { m: best, name: best.name, taken: !!best.driver && best.driver !== 'local' };
+  }
+  function updateHints(dt) {
+    if (game.renderer.xr.isPresenting) { hints.show([]); return; }
+    const m = player.machine, t = mouse.target, ctx = { device: S.device };
+    if (t && !mouse.held) ctx.hover = { type: t.def?.type, kind: t.kind, label: t.def?.label, carried: !!t.carried, name: t.name };
+    if (m) {
+      const s = (seen.get(m.id) || 0) + (game.menu?.open ? 0 : dt); seen.set(m.id, s);
+      const up = _u.set(0, 1, 0).applyQuaternion(m.bodyList[0].obj.quaternion).y;
+      ctx.seated = { name: m.name, engine: m.controls.key ? m.controls.key.value > 0.5 : m.engine.running, park: !!m.controls.park && m.controls.park.value > 0.5, tipped: up < 0.5,
+        rear: !!(m.fn.swivel && m.fn.swivel.pos > 1.5), tracks: m.def.drive.type === 'tracks', keyHelp: m.def.keyHelp, keyHelpRear: m.def.keyHelpRear,
+        range: !!m.controls.range, grade: !!m.controls.grade, swivel: !!m.controls.swivel, sticks: m.def.sticks, sticksRear: m.def.sticksRear, ref: s < REF_S };
+    } else {
+      ctx.carry = mouse.carry?.name || null;
+      ctx.near = nearMachine();
+      if (lastFeet) walked += Math.hypot(player.feet.x - lastFeet.x, player.feet.z - lastFeet.z); else lastFeet = player.feet.clone();
+      lastFeet.copy(player.feet);
+      ctx.walkRef = walked < 4;
+    }
+    hints.show(hintLines(ctx));
+  }
   function setHelp() {
     const el = document.getElementById('helpBody'); if (!el) return;
     const m = player.machine, K = (s) => `<span class="k">${s}</span>`;
     el.innerHTML = `<b>Quest:</b> <i>Enter VR</i>. Squeeze a grip on thin air and pull to move yourself through the world (both hands: pull and twist to turn); or walk with the left stick, snap-turn with the right. Seated, push the left stick sideways to turn in the seat. Play sitting down if you like: on foot you stand at full height whatever your real height (B on foot measures it again). Grab the yellow handrail to climb in. `
       + `All controls are physical: grip to take hold; point at a button from a distance and the blue laser lets the trigger press it. Triggers are the pedals while that hand is on a control (right go, left brake). Either thumbstick also works the bucket, blade or bed. ${K('Y')} get out · ${K('B')} recentre · ${K('A')} horn (on foot: crouch down / stand up) · ${K('X')} perf HUD · seated, click the right stick for horizon lock, and hold the left stick in for a second to stand a rolled or stuck machine back on its wheels · on foot, click the right stick to change the time of day.<br>`
       + `<b>PC:</b> point at a lever, switch, key or the wheel and it lights up; drag it (up pushes forward), click a switch or button; on foot, click a handrail to climb in, or click a hand tool to carry it (look at the ground to put it there, walk to dig, right button throws, click to put down). Drag anywhere else to look round.<br>`
-      + `<b>Keys:</b> ${K('1')}–${K('4')} take a seat · ${K('Q')} get out · ${K('Enter')} ignition · ${K('P')} park brake · ${K('W')}${K('A')}${K('S')}${K('D')} drive · ${K('Space')} brake · `
-      + `${K('T')}/${K('G')} throttle · ${K('U')} travel gear · ${K('Y')} dozer auto level · ${K('V')} chase view · ${K('R')} stand the machine upright (${K('Shift')}+${K('R')} back to where it started) · ${K('X')} demo drivers · ${K('M')} switch physics · ${K('N')} time of day · on foot, ${K('C')} crouch · drag to look<br>`
+      + `<b>Keys:</b> ${K('E')} get in the machine beside you · ${K('1')}–${K('4')} take a seat · ${K('Q')} get out · ${K('Enter')} ignition · ${K('P')} park brake · ${K('W')}${K('A')}${K('S')}${K('D')} drive · ${K('Space')} brake · `
+      + `${K('T')}/${K('G')} throttle · ${K('U')} travel gear · ${K('Y')} dozer auto level · ${K('V')} chase view · ${K('R')} stand the machine upright (${K('Shift')}+${K('R')} back to where it started) · ${K('X')} demo drivers · ${K('M')} switch physics · ${K('N')} time of day · on foot, ${K('C')} crouch · drag to look · ${K('/')} hide or show the hints<br>`
       + `<b>Gamepad (Xbox), laid out as in Farming Simulator:</b> ${K('RT')} go · ${K('LT')} brake, then reverse · left stick steer (tracks: drive) · right stick look round · right stick click: cab / outside view · d-pad ▲ ▼ zoom · ${K('X')} get in / out · d-pad ◀ ▶ previous / next machine · ${K('Y')} switch control group (backhoe: loader or hoe) · hold ${K('LB')} + right stick bucket, blade or bed · tap ${K('RB')} / ${K('LB')} hand throttle · ${K('B')} park brake · ${K('A')} horn · ${K('LB')}+${K('A')} engine on / off (it starts by itself when you pull away) · left stick click travel gear · hold ${K('View')} to stand the machine upright · ${K('Menu')} menu; on foot, sticks walk and look, ${K('A')} crouch<br>`
       + `<b>Physics: ${S.physics === 'custom' ? 'custom (hand-written vehicle model)' : 'Rapier (rigid bodies)'}.</b> Switch it under Extras on the start page (Esc).<br>`
-      + (m ? `<b>${m.name}:</b> ${(m.def.keyHelp || '')}` : 'On foot.') + ` · <a href="poc.html">original POC</a>`;
+      + (m ? `<b>${m.name}:</b> ${hintHTML([m.def.keyHelp, m.def.keyHelpRear && `facing the rear: ${m.def.keyHelpRear}`].filter(Boolean).join(' · '))}` : 'On foot.') + ` · <a href="poc.html">original POC</a>`;
   }
   const sp = map.spawn.player || [(map.spawn[kinds[0]] || [0, 0])[0] - 5, (map.spawn[kinds[0]] || [0, 0])[1] + 3, 0];
   player.place(sp[0], sp[1], sp[2] || 0);

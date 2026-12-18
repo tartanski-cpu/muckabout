@@ -244,3 +244,9 @@ The custom model now rides on springs as the Rapier one does. None of it has bee
 - Dozer: nearly rigid, as tracks are. Does digging with the blade or bucket still feel steady (the nose is not meant to dip from the soil's push)?
 - Do the tyres stay on the ground while the body rocks, or do they lift or sink visibly?
 - Each machine's numbers are in its JSON under `sprung` (hz, damp, pitch, roll, heave) if you want one softer or stiffer.
+
+## Desktop hint bar (new)
+
+A bar of key hints now shows at the bottom of the screen when playing on a computer (`src/ui/hints.js`). It is meant never to appear in the headset.
+
+- In VR, on foot and seated: is there anything stuck to the view or floating in front of you that was not there before? There should be nothing new.
